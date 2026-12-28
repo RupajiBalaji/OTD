@@ -1,0 +1,53 @@
+.fitting-room{container-type:inline-size;padding:0 12px;--h:clamp(500px,calc(100dvh - 174px),960px);--gold:#ffda91;--edge:#ffffff24}
+.fitting-room.expanded{position:fixed;inset:0;z-index:150;background:#101817;color:white;overflow:auto;--h:calc(100dvh - 76px)}
+.fr-head,.fr-title,.fr-worn,.fr-ask form,.fr-title label,.fr-summary,.fr-chips{display:flex;align-items:center;gap:8px}
+.fr-head{padding:12px 0}
+.fr-head h2{font:600 24px Georgia,serif;margin-right:auto}
+.fitting-room button{cursor:pointer;font-size:12px;font-weight:550;transition:background .15s,border-color .15s}
+.fitting-room button:disabled{cursor:default;opacity:.55}
+.fr-head button,.fr-chips button,.fr-worn button{border:1px solid var(--edge);border-radius:30px;padding:6px 11px;white-space:nowrap}
+.fr-head button{border-color:currentColor}
+.fr-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(360px,38%,470px);height:var(--h);border-radius:20px;overflow:hidden;background:#111a19;color:#f5f4ec;font-size:13px;color-scheme:dark}
+.fr-preview{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
+.fr-preview iframe{display:block;width:100%;height:100%;border:0}
+.fr-worn{padding:8px 14px;min-height:49px;overflow-x:auto;white-space:nowrap;color:#c6d1ce;scrollbar-width:thin}
+.fr-worn button{display:flex;align-items:center;gap:5px}
+.fr-worn button:first-child{color:var(--gold)}
+.fr-worn i,.fr-palette i{display:block;height:14px;width:14px;border:1px solid #ffffff55;border-radius:50%}
+.fr-panel{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#60736c transparent;border-left:1px solid var(--edge);overscroll-behavior:contain}
+.fr-ask,.fr-catalog{padding:18px}
+.fr-ask{background:linear-gradient(130deg,#283933,#192623);border-bottom:1px solid var(--edge)}
+.fr-title{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.fr-ask .fr-title{color:var(--gold)}
+.fr-ask form,.fr-title label{background:#0c1515aa;border:1px solid var(--edge);padding:5px 5px 5px 12px;border-radius:12px;margin:12px 0 0}
+.fr-panel input{font-size:13px;color:white;min-width:0;width:100%;outline:none;background:none}
+.fr-panel input::placeholder{color:#b3c0bc}
+.fr-panel form:focus-within,.fr-title label:focus-within{border-color:var(--gold)}
+.fr-ask form button{background:var(--gold);color:#17231f;border-radius:8px;padding:9px 13px;white-space:nowrap}
+.fr-title label{margin:0 0 0 auto;width:45%;font-weight:400;padding:7px 10px}
+.fr-chips{flex-wrap:wrap;margin-top:12px;gap:6px}
+.fr-chips button{padding:6px 10px}
+.fr-panel button[aria-pressed=true],.fr-layout button:hover:enabled:not(form button){border-color:var(--gold);color:var(--gold);background:#ffdc8812}
+.fr-chips button[aria-pressed=true]{background:var(--gold);color:#101817}
+.fr-panel small,.fr-panel p,.fr-summary{display:block;color:#bdc9c4;font-size:12px;font-weight:400;line-height:1.45}
+.fr-panel p,.fr-summary{margin-top:12px}
+.fr-summary{display:flex;justify-content:space-between}
+.fr-result,.fr-grid button{display:flex;align-items:center;background:#ffffff06;border:1px solid var(--edge);border-radius:11px;text-align:left;gap:9px;padding:8px;min-width:0;overflow-wrap:anywhere}
+.fr-result{margin-top:7px;width:100%}
+.fr-result>:last-child,.fr-grid button>svg{margin-left:auto;flex-shrink:0;color:var(--gold)}
+.fr-palette{display:grid;grid-template-columns:14px 14px;gap:2px}
+.fr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;margin-top:14px}
+.fr-tile{position:relative;display:grid;place-items:center;overflow:hidden;border-radius:7px;flex:none;width:41px;height:54px;color:white}
+.fr-tile svg{filter:drop-shadow(0 1px 3px #000b)}
+.fr-tile img{position:absolute;width:100%;height:100%;object-fit:cover}
+@container(max-width:715px){
+ .fr-layout{display:grid;grid-template-columns:100%;grid-template-rows:46% 54%;height:max(600px,calc(100dvh - 195px))}
+ .expanded .fr-layout{height:var(--h)}
+ .fr-ask,.fr-catalog{padding:12px}
+ .fr-head h2{font-size:19px}
+ .fr-head button{padding:6px 8px;font-size:11px}
+ .fr-worn{padding:4px 9px;min-height:36px;font-size:11px}
+ .fr-worn button{padding:3px 7px}
+ .fr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fr-tile{width:32px;height:44px}
+}

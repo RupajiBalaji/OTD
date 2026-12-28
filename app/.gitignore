@@ -12,6 +12,14 @@
 .swiftpm/
 migrate_working_dir/
 
+<<<<<<< HEAD
+# Local AI development skills
+.agents/skills/
+
+**/.agents/
+
+=======
+>>>>>>> origin/balaji
 # IntelliJ related
 *.iml
 *.ipr

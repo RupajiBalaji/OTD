@@ -280,17 +280,30 @@ class CuratedOutfitNotifier
     }
   }
 
+  final Set<String> _wearsInProgress = {};
+
   Future<void> wearCuratedOutfit() async {
     final current = state.value;
-    if (current == null) return;
-
-    for (final item in current.items) {
-      await _wardrobeRepo.incrementWearCount(item.id);
+    if (current == null || current.isWornToday ||
+        !_wearsInProgress.add(current.id)) {
+      return;
     }
+    try {
 
-    final wornOutfit = current.copyWith(isWornToday: true);
-    state = AsyncValue.data(wornOutfit);
-    _ref.read(recentLooksProvider.notifier).addRecentLook(wornOutfit);
+      for (final item in current.items) {
+        await _wardrobeRepo.incrementWearCount(item.id);
+      }
+
+      if (!mounted) return;
+      final wornOutfit = current.copyWith(isWornToday: true);
+      _ref.read(recentLooksProvider.notifier).addRecentLook(wornOutfit);
+      final active = state.value;
+      if (active != null && active.id == current.id) {
+        state = AsyncValue.data(active.copyWith(isWornToday: true));
+      }
+    } finally {
+      _wearsInProgress.remove(current.id);
+    }
   }
 
   void toggleBookmark() {
@@ -302,11 +315,6 @@ class CuratedOutfitNotifier
     _ref.read(savedLooksProvider.notifier).toggleSave(updated);
   }
 
-  void toggleWornToday() {
-    final current = state.value;
-    if (current == null) return;
-    state = AsyncValue.data(current.copyWith(isWornToday: !current.isWornToday));
-  }
 
   Future<void> modifyCuratedOutfit(String instruction) async {
     final current = state.value;

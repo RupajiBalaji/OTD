@@ -9,6 +9,8 @@ import '../../weather/weather_repository.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../outfits_repository.dart';
+import '../plan_look_provider.dart';
+import 'today_planner.dart';
 import '../../auth/screens/profile_dna_sheet.dart';
 
 class DailyOtdScreen extends ConsumerStatefulWidget {
@@ -352,118 +354,14 @@ class _DailyOtdScreenState extends ConsumerState<DailyOtdScreen> {
 
                     const SizedBox(height: 18),
 
-                    // Screen 8 Dark Hero Card: "Where are you going today?"
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [
-                            Color(0xFF141316),
-                            Color(0xFF221F1C),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: AppTheme.gold.withValues(alpha: 0.35),
-                          width: 1.2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.4),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'AI LOOK PLANNER',
-                                style: OtdTokens.label(
-                                  color: AppTheme.gold,
-                                  letterSpacing: 1.5,
-                                  weight: FontWeight.w700,
-                                ),
-                              ),
-                              const Text('✦', style: TextStyle(color: AppTheme.gold, fontSize: 13)),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Where are you going today?',
-                            style: GoogleFonts.cormorantGaramond(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFFF7EFE0),
-                              height: 1.2,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Tailor your look for any venue, event, or mood in seconds with your closet synergy.',
-                            style: GoogleFonts.inter(
-                              fontSize: 12.5,
-                              color: const Color(0xFFC7BBAE),
-                              height: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-
-                          // "Create My Look" Pill with Arrow
-                          GestureDetector(
-                            onTap: () => context.push('/plan'),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                              decoration: BoxDecoration(
-                                color: AppTheme.gold,
-                                borderRadius: BorderRadius.circular(30),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppTheme.gold.withValues(alpha: 0.4),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Create My Look',
-                                    style: OtdTokens.buttonText(
-                                      color: const Color(0xFF1C1612),
-                                      weight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Container(
-                                    width: 24,
-                                    height: 24,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFF1C1612),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.arrow_forward,
-                                        size: 14,
-                                        color: AppTheme.gold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    TodayPlanner(
+                      onPlan: (occasion) {
+                        // The venue picker always opens on the first page.
+                        final planner = ref.read(planLookProvider.notifier);
+                        planner.setStep(0);
+                        if (occasion != null) planner.setOccasion(occasion);
+                        context.push('/plan');
+                      },
                     ),
 
                     const SizedBox(height: 22),
@@ -1339,8 +1237,21 @@ context.push('/gap-intelligence');
                                   side: const BorderSide(color: AppTheme.gold),
                                   padding: const EdgeInsets.symmetric(vertical: 14),
                                 ),
-                                onPressed: () {
-                                  ref.read(curatedOutfitProvider.notifier).toggleWornToday();
+                  onPressed: () async {
+                    final selected = ref.read(curatedOutfitProvider).value;
+                    if (selected == null || selected.isWornToday) return;
+                    try {
+                      await ref.read(curatedOutfitProvider.notifier).wearCuratedOutfit();
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Could not finish updating wear history.')),
+                      );
+                      return;
+                    }
+                    if (!context.mounted) return;
+                    final updated = ref.read(curatedOutfitProvider).value;
+                    if (updated == null || updated.id != selected.id || !updated.isWornToday) return;
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text('Outfit saved to your worn history!'),

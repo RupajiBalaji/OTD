@@ -23,8 +23,6 @@ build/
 Thumbs.db
 .idea/
 *.iml
-.vscode/
-.agents/
 
 # Keystores & sensitive signing credentials
 key.properties
@@ -34,5 +32,8 @@ key.properties
 **/*.jks
 **/*.keystore
 
-# Legacy Monolith Archive
-legacy_archive/
+# Python AI Service virtual environment
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/

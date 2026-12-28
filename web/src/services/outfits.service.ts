@@ -1,97 +1,129 @@
-import { requestApi } from './api.client';
+/**
+ * Guarded Saved Looks & Outfit API service built on the centralized `apiClient`
+ * and WS7 adapters.
+ *
+ * Security & correctness invariants:
+ * - Strictly checks `resolveSavedLookIdentifier(look).isPersistedOnBackend` before
+ *   issuing `/:id` requests so local demo slugs (`smart-casual-1`, `local-look-*`,
+ *   `sug-*`) NEVER reach `/api/outfits/:id`.
+ * - Strictly gates `POST/PATCH /api/outfits` on verified MongoDB 24-hex ObjectId
+ *   `clothingItemIds` via `mapSavedLookToCreateOutfitDto`.
+ * - Backend `POST/PATCH /api/outfits` write sync remains disabled in UI until backend
+ *   reconciles `outfits.validator.ts` (`clothingItemIds`) with `models/Outfit.ts`
+ *   (`wardrobeItemIds` / `isFavorite`) and WS4 persists wardrobe Mongo ObjectIds.
+ */
 
-export interface ApiOutfitRationale {
-  venueAlignment?: string;
-  weatherComfort?: string;
-  paletteHarmony?: string;
-  wardrobeUtilization?: string;
+import {
+  mapBackendOutfitToSavedLook,
+  mapSavedLookToCreateOutfitDto,
+  normalizePaginationMeta,
+  resolveSavedLookIdentifier,
+} from '../adapters';
+import type {
+  ApiPaginatedResponseDto,
+  ApiSuccessResponseDto,
+  BackendDeleteResponseDto,
+  BackendOutfitDto,
+  CreateOutfitRequestDto,
+  OutfitListQueryDto,
+} from '../types/api';
+import type { ClosetGarment, PaginationSummary, SavedLook } from '../types/domain';
+import { apiClient } from './api';
+import type { ApiRequestOptions } from './api';
+
+export interface FetchOutfitsSavedLooksResult {
+  looks: SavedLook[];
+  pagination: PaginationSummary;
 }
 
-export interface ApiOutfit {
-  _id: string;
-  title: string;
-  description?: string;
-  items: Array<{
-    _id: string;
-    name: string;
-    category: string;
-    color: string;
-    fabric?: string;
-    imageUrl?: string;
-    timesWorn?: number;
-    purchasePrice?: number;
-    costPerWear?: number;
-    fit?: string;
-    brand?: string;
-  }>;
-  occasion: string;
-  venue?: string;
-  vibe?: string;
-  weather?: string;
-  rationale?: ApiOutfitRationale;
-  harmonyScore?: number;
-  aiMatchScore?: number;
-  isWornToday?: boolean;
-  isBookmarked?: boolean;
-  history?: string[];
-  createdAt?: string;
+export interface GuardedDeleteOutfitResult {
+  deletedRemotely: boolean;
+  skippedReason?: 'local-only';
+  outfitId?: string;
 }
 
-export interface GenerateOutfitPayload {
-  occasion: string;
-  venue?: string;
-  vibe: string;
-  weather?: string;
-  temperature?: number;
-  avoidedColors?: string[];
-  dislikedElements?: string[];
-  preferredFit?: string;
+export async function fetchOutfitsAsSavedLooks(
+  query?: OutfitListQueryDto,
+  garmentsById?: ReadonlyMap<string, ClosetGarment>,
+  options?: ApiRequestOptions,
+): Promise<FetchOutfitsSavedLooksResult> {
+  const response = await apiClient.get<ApiPaginatedResponseDto<BackendOutfitDto>>('/outfits', {
+    ...options,
+    params: query
+      ? {
+          page: query.page,
+          limit: query.limit,
+          occasion: query.occasion,
+          status: query.status,
+        }
+      : undefined,
+  });
+
+  const dtos = Array.isArray(response?.data) ? response.data : [];
+  return {
+    looks: dtos.map((dto) => mapBackendOutfitToSavedLook(dto, garmentsById)),
+    pagination: normalizePaginationMeta(response?.pagination),
+  };
 }
 
-export const outfitsApiService = {
-  async getDailyRecommendations(token?: string): Promise<ApiOutfit[]> {
-    const result = await requestApi<ApiOutfit[]>('/outfits/daily', { token });
-    return Array.isArray(result.data) ? result.data : [];
-  },
+/**
+ * Deletes a persisted backend outfit ONLY when `resolveSavedLookIdentifier(look)`
+ * confirms a real 24-hex MongoDB `backendOutfitId`. Local demo looks never trigger
+ * an HTTP call.
+ */
+export async function deleteBackendOutfitForLook(
+  look: Pick<SavedLook, 'id' | 'backendOutfitId' | 'sourceTemplateId'>,
+  options?: ApiRequestOptions,
+): Promise<GuardedDeleteOutfitResult> {
+  const identity = resolveSavedLookIdentifier(look);
+  if (!identity.isPersistedOnBackend || !identity.backendOutfitId) {
+    return {
+      deletedRemotely: false,
+      skippedReason: 'local-only',
+    };
+  }
 
-  async generateOutfit(payload: GenerateOutfitPayload, token?: string): Promise<ApiOutfit | null> {
-    const result = await requestApi<ApiOutfit>('/outfits/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      token,
-    });
-    return result.data;
-  },
+  const response = await apiClient.delete<BackendDeleteResponseDto>(
+    `/outfits/${identity.backendOutfitId}`,
+    options,
+  );
 
-  async modifyOutfit(outfitId: string, instruction: string, token?: string): Promise<ApiOutfit | null> {
-    const result = await requestApi<ApiOutfit>(`/outfits/${outfitId}/modify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ instruction }),
-      token,
-    });
-    return result.data;
-  },
+  return {
+    deletedRemotely: true,
+    outfitId: response?.outfitId ?? identity.backendOutfitId,
+  };
+}
 
-  async logAsWorn(outfitId: string, token?: string): Promise<ApiOutfit | null> {
-    const result = await requestApi<ApiOutfit>(`/outfits/${outfitId}/wear`, {
-      method: 'POST',
-      token,
-    });
-    return result.data;
-  },
+/**
+ * Prepares a verified `CreateOutfitRequestDto` if and only if the look contains
+ * valid 24-hex MongoDB garment ObjectIds (`clothingItemIds`).
+ */
+export function prepareCreateOutfitPayload(look: SavedLook): {
+  dto: CreateOutfitRequestDto | null;
+  skippedLocalIds: string[];
+} {
+  return mapSavedLookToCreateOutfitDto(look);
+}
 
-  async toggleBookmark(outfitId: string, token?: string): Promise<ApiOutfit | null> {
-    const result = await requestApi<ApiOutfit>(`/outfits/${outfitId}/bookmark`, {
-      method: 'POST',
-      token,
-    });
-    return result.data;
-  },
+export async function fetchBackendOutfitByIdAsSavedLook(
+  look: Pick<SavedLook, 'id' | 'backendOutfitId' | 'sourceTemplateId'>,
+  garmentsById?: ReadonlyMap<string, ClosetGarment>,
+  options?: ApiRequestOptions,
+): Promise<SavedLook | null> {
+  const identity = resolveSavedLookIdentifier(look);
+  if (!identity.isPersistedOnBackend || !identity.backendOutfitId) {
+    return null;
+  }
 
-  async getSavedOutfits(token?: string): Promise<ApiOutfit[]> {
-    const result = await requestApi<ApiOutfit[]>('/outfits/saved', { token });
-    return Array.isArray(result.data) ? result.data : [];
-  },
-};
+  const response = await apiClient.get<ApiSuccessResponseDto<BackendOutfitDto>>(
+    `/outfits/${identity.backendOutfitId}`,
+    options,
+  );
+
+  if (!response?.data) {
+    return null;
+  }
+
+  return mapBackendOutfitToSavedLook(response.data, garmentsById);
+}
+

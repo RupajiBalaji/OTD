@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   X,
@@ -7,11 +7,10 @@ import {
   RefreshCw,
   AlertCircle,
   Info,
-  UserCheck,
 } from 'lucide-react';
-import { authService } from '../services/auth.service';
-import { useCloset } from '../context/ClosetContext';
-import { DEMO_CLIENT_ACCOUNTS, type PersonaType } from '../data/personaWardrobes';
+import { useAuth } from '../hooks/useAuth';
+import type { AuthSession } from '../types/domain/auth';
+import { useFocusTrap } from '../utils/focusTrap';
 
 export type AuthMode = 'signin' | 'signup' | 'forgot';
 
@@ -19,20 +18,26 @@ interface AuthModalProps {
   isOpen: boolean;
   initialMode?: AuthMode;
   onClose: () => void;
-  onSuccess?: (user: unknown) => void;
+  onSuccess?: (session: AuthSession) => void;
   onSwitchToOnboarding?: () => void;
+  onModeChange?: (mode: AuthMode) => void;
+  onExploreDemo?: () => void;
 }
 
 const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
   initialMode = 'signin',
   onClose,
   onSuccess,
+  onModeChange,
+  onExploreDemo,
 }) => {
+  const { login, register, enterGuestMode } = useAuth();
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [prevInitialMode, setPrevInitialMode] = useState(initialMode);
 
-  // Form fields
+  // Form fields (email-only aligned with backend schema)
   const [name, setName] = useState('');
-  const [identifier, setIdentifier] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -43,106 +48,87 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
   // Status & messages
   const [isLoading, setIsLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [socialNotice, setSocialNotice] = useState<string | null>(null);
-  const [forgotNotice, setForgotNotice] = useState<string | null>(null);
-
-  const { switchPersona, updateProfile } = useCloset();
-
-  const handleDemoAccountLogin = async (persona: PersonaType) => {
-    const demo = DEMO_CLIENT_ACCOUNTS[persona];
-    setIsLoading(true);
-    setServerError(null);
-    try {
-      const result = await authService.login({
-        email: demo.email,
-        password: 'Password123!',
-      });
-
-      const token =
-        (result.success && result.data && (result.data.tokens?.accessToken || result.data.accessToken)) ||
-        `demo_token_${persona}_session`;
-
-      const user = result.success && result.data?.user
-        ? result.data.user
-        : { id: demo.id, name: demo.name, email: demo.email, persona: demo.persona };
-
-      localStorage.setItem('otd_access_token', token);
-      localStorage.setItem('otd_user', JSON.stringify(user));
-
-      switchPersona(persona);
-      updateProfile({ name: demo.name });
-      window.dispatchEvent(new Event('otd_auth_change'));
-
-      if (onSuccess) onSuccess(user);
-      onClose();
-    } catch {
-      localStorage.setItem('otd_access_token', `demo_token_${persona}_session`);
-      localStorage.setItem('otd_user', JSON.stringify({ id: demo.id, name: demo.name, email: demo.email, persona: demo.persona }));
-      switchPersona(persona);
-      updateProfile({ name: demo.name });
-      window.dispatchEvent(new Event('otd_auth_change'));
-      if (onSuccess) onSuccess({ id: demo.id, name: demo.name, email: demo.email, persona: demo.persona });
-      onClose();
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [isNetworkFailure, setIsNetworkFailure] = useState(false);
 
   // Reset helper
   const resetForm = () => {
     setName('');
-    setIdentifier('');
+    setEmail('');
     setPassword('');
     setShowPassword(false);
     setTouched({});
     setFieldErrors({});
     setServerError(null);
-    setSocialNotice(null);
-    setForgotNotice(null);
+    setIsNetworkFailure(false);
   };
 
-  // Handle ESC key to close
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  const switchMode = (newMode: AuthMode) => {
+    setMode(newMode);
+    resetForm();
+    onModeChange?.(newMode);
+  };
 
-  // Validation logic
+  // Synchronize internal mode if initialMode prop changes (e.g., routing between /login and /register)
+  if (initialMode !== prevInitialMode) {
+    setPrevInitialMode(initialMode);
+    setMode(initialMode);
+    setName('');
+    setEmail('');
+    setPassword('');
+    setShowPassword(false);
+    setTouched({});
+    setFieldErrors({});
+    setServerError(null);
+    setIsNetworkFailure(false);
+  }
+
+  // Focus trap, restoration & Escape key dismiss
+  const modalRef = useFocusTrap<HTMLDivElement>({ isOpen: true, onClose });
+
+  const handleEnterGuestDemo = () => {
+    enterGuestMode();
+    if (onExploreDemo) {
+      onExploreDemo();
+    } else {
+      onClose();
+    }
+  };
+
+  // Email-only client validation matching backend Zod limits
   const validate = () => {
+    if (mode === 'forgot') {
+      setFieldErrors({});
+      return true;
+    }
+
     const errors: Record<string, string> = {};
 
     if (mode === 'signup') {
-      if (!name.trim()) {
+      const trimmedName = name.trim();
+      if (!trimmedName) {
         errors.name = 'Please enter your full name.';
-      } else if (name.trim().length < 2) {
-        errors.name = 'Name must be at least 2 characters.';
+      } else if (trimmedName.length < 2) {
+        errors.name = 'Name must contain at least 2 characters.';
+      } else if (trimmedName.length > 100) {
+        errors.name = 'Name cannot exceed 100 characters.';
       }
     }
 
-    if (!identifier.trim()) {
-      errors.identifier = 'Please enter your email or phone number.';
-    } else {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      const phoneRegex = /^(\+?\d{1,4}[-.\s]?)?\(?\d{2,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{3,4}$/;
-      const isEmail = emailRegex.test(identifier.trim());
-      const isPhone = phoneRegex.test(identifier.trim()) && identifier.replace(/\D/g, '').length >= 7;
-
-      if (!isEmail && !isPhone) {
-        errors.identifier = 'Please enter a valid email address or phone number.';
-      }
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      errors.email = 'Please enter your email address.';
+    } else if (trimmedEmail.length > 254) {
+      errors.email = 'Email address is too long.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      errors.email = 'Please enter a valid email address.';
     }
 
-    if (mode !== 'forgot') {
-      if (!password) {
-        errors.password = 'Password is required.';
-      } else if (mode === 'signup' && password.length < 8) {
-        errors.password = 'Password must be at least 8 characters long.';
-      }
+    if (!password) {
+      errors.password = 'Password is required.';
+    } else if (mode === 'signup' && password.length < 8) {
+      errors.password = 'Password must contain at least 8 characters.';
+    } else if (password.length > 128) {
+      errors.password = 'Password cannot exceed 128 characters.';
     }
 
     setFieldErrors(errors);
@@ -157,9 +143,13 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
   // Form Submission
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTouched({ name: true, identifier: true, password: true });
+    if (mode === 'forgot') {
+      return;
+    }
+
+    setTouched({ name: true, email: true, password: true });
     setServerError(null);
-    setSocialNotice(null);
+    setIsNetworkFailure(false);
 
     if (!validate()) return;
 
@@ -167,77 +157,41 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
 
     try {
       if (mode === 'signin') {
-        const result = await authService.login({
-          email: identifier,
+        const result = await login({
+          email,
           password,
         });
 
         if (result.success && result.data) {
-          const accessToken = result.data.tokens?.accessToken || result.data.accessToken;
-          const refreshToken = result.data.tokens?.refreshToken || result.data.refreshToken;
-          if (accessToken) {
-            localStorage.setItem('otd_access_token', accessToken);
-            if (refreshToken) localStorage.setItem('otd_refresh_token', refreshToken);
-            if (result.data.user) localStorage.setItem('otd_user', JSON.stringify(result.data.user));
-
-            const lowerEmail = identifier.toLowerCase();
-            if (lowerEmail.includes('women')) {
-              switchPersona('women');
-            } else if (lowerEmail.includes('man') || lowerEmail.includes('men')) {
-              switchPersona('man');
-            } else if (lowerEmail.includes('boy')) {
-              switchPersona('boy');
-            } else if (lowerEmail.includes('girl')) {
-              switchPersona('girl');
-            }
-
-            window.dispatchEvent(new Event('otd_auth_change'));
+          if (onSuccess) {
+            onSuccess(result.data);
+          } else {
+            onClose();
           }
-          if (onSuccess) onSuccess(result.data);
-          onClose();
         } else {
-          const lowerEmail = identifier.toLowerCase();
-          const pKey: PersonaType | null = lowerEmail.includes('women') ? 'women' : (lowerEmail.includes('man') || lowerEmail.includes('men')) ? 'man' : lowerEmail.includes('boy') ? 'boy' : lowerEmail.includes('girl') ? 'girl' : null;
-          if (pKey) {
-            handleDemoAccountLogin(pKey);
-            return;
-          }
           setServerError(
             result.error || 'Invalid credentials or authentication failed.'
           );
+          setIsNetworkFailure(Boolean(result.isNetworkError));
         }
       } else if (mode === 'signup') {
-        const result = await authService.register({
+        const result = await register({
           name,
-          email: identifier,
+          email,
           password,
         });
 
         if (result.success && result.data) {
-          const accessToken = result.data.tokens?.accessToken || result.data.accessToken;
-          const refreshToken = result.data.tokens?.refreshToken || result.data.refreshToken;
-          if (accessToken) {
-            localStorage.setItem('otd_access_token', accessToken);
-            if (refreshToken) localStorage.setItem('otd_refresh_token', refreshToken);
-            if (result.data.user) localStorage.setItem('otd_user', JSON.stringify(result.data.user));
-            window.dispatchEvent(new Event('otd_auth_change'));
+          if (onSuccess) {
+            onSuccess(result.data);
+          } else {
+            onClose();
           }
-          if (onSuccess) onSuccess(result.data);
-          onClose();
         } else {
           setServerError(
             result.error || 'Registration failed. The server rejected the request.'
           );
-        }
-      } else if (mode === 'forgot') {
-        const result = await authService.requestPasswordReset(identifier);
-        if (result.success) {
-          setForgotNotice('Reset instructions sent to your email.');
-        } else {
-          setServerError(
-            result.error ||
-              'Password recovery is pending backend configuration (POST /api/v1/auth/forgot-password).'
-          );
+          setIsNetworkFailure(Boolean(result.isNetworkError));
         }
       }
     } finally {
@@ -245,17 +199,9 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
     }
   };
 
-  const handleSocialClick = (provider: 'Google' | 'Apple') => {
-    setServerError(null);
-    setSocialNotice(
-      `${provider} OAuth is not yet configured on the backend server. Please use email and password to continue.`
-    );
-  };
-
   const handleBack = () => {
     if (mode === 'forgot') {
-      setMode('signin');
-      resetForm();
+      switchMode('signin');
     } else {
       onClose();
     }
@@ -267,9 +213,15 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
       aria-modal="true"
       aria-labelledby="auth-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-in fade-in duration-200"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
     >
       <div
-        className="relative w-full max-w-[420px] rounded-[32px] overflow-hidden shadow-2xl bg-[#FAF5ED] text-[#1C1612] border border-[#E8DEC8] px-7 py-8 sm:px-8 sm:py-9 transition-all"
+        ref={modalRef}
+        className="relative w-full max-w-[420px] max-h-[92vh] overflow-y-auto rounded-[32px] shadow-2xl bg-[#FAF5ED] text-[#1C1612] border border-[#E8DEC8] px-7 py-8 sm:px-8 sm:py-9 transition-all"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Navigation Row: Back Arrow + Close */}
@@ -314,107 +266,65 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
           </h2>
           <p className="text-xs text-[#6B5E51] mt-1 font-normal tracking-wide">
             {mode === 'forgot'
-              ? 'Enter your email or phone to reset your password'
+              ? 'Password recovery status'
               : 'Your style. Every place.'}
           </p>
         </div>
 
-        {/* 4 Dedicated Client Presentation Accounts (Exact Match to User Requirement) */}
-        {mode === 'signin' && (
-          <div className="mb-6 p-4 rounded-2xl bg-[#F4ECDD] border border-[#DECDB3] space-y-2.5 shadow-xs">
-            <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider px-1">
-              <span className="font-bold text-[#1C1612] flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#A67C1E]" />
-                Client Presentation Accounts
-              </span>
-              <span className="text-[#A67C1E] font-bold text-[10px] bg-[#EAE0D0] px-2 py-0.5 rounded-full">
-                1-Click Instant Login
-              </span>
-            </div>
-
-            <p className="text-[11px] text-[#6B5E51] px-1 leading-snug font-light">
-              Click any account below to instantly log in and present that character's personal wardrobe to your clients:
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              {(['women', 'man', 'boy', 'girl'] as PersonaType[]).map((pKey) => {
-                const acc = DEMO_CLIENT_ACCOUNTS[pKey];
-                const icon = pKey === 'women' ? '👩' : pKey === 'man' ? '👨' : pKey === 'boy' ? '👦' : '👧';
-                return (
-                  <button
-                    key={pKey}
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() => handleDemoAccountLogin(pKey)}
-                    className="p-3 rounded-xl border border-[#D5C29D] bg-[#FAF5ED] hover:bg-[#FFFFFF] hover:border-[#A67C1E] hover:shadow-md text-left transition-all cursor-pointer flex flex-col justify-between group active:scale-[0.99]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm">{icon}</span>
-                        <span className="text-xs font-bold text-[#1C1612] group-hover:text-[#A67C1E]">
-                          {acc.title}
-                        </span>
-                      </div>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#EAE0D0] text-[#6B5E51] font-mono font-bold uppercase">
-                        {pKey}
-                      </span>
-                    </div>
-                    
-                    <p className="text-[10px] text-[#6B5E51] mt-1.5 line-clamp-1 leading-tight">
-                      {acc.description}
-                    </p>
-
-                    <div className="text-[9px] font-mono mt-2 pt-1.5 border-t border-[#EAE0D0] text-[#A67C1E] font-semibold flex items-center justify-between">
-                      <span>{acc.email}</span>
-                      <span className="group-hover:translate-x-0.5 transition-transform font-bold">Instant Login →</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Social Authentication (Google & Apple) */}
         {mode !== 'forgot' && (
           <div className="space-y-2.5 mb-5">
-            {/* Google Button */}
+            {/* Google OAuth Button - Coming Soon */}
             <button
               type="button"
-              onClick={() => handleSocialClick('Google')}
-              className="w-full py-2.5 sm:py-3 px-4 rounded-2xl border border-[#DECDB3] bg-[#FCF8F2] hover:bg-[#F3ECE0] text-xs sm:text-[13px] font-semibold text-[#1C1612] flex items-center justify-center gap-3 transition-colors cursor-pointer shadow-sm hover:border-[#C4B296]"
+              disabled
+              aria-disabled="true"
+              title="Google authentication will be enabled once backend OAuth endpoints are configured. Please use email and password."
+              className="w-full py-2.5 sm:py-3 px-4 rounded-2xl border border-[#DECDB3] bg-[#FCF8F2] text-xs sm:text-[13px] font-semibold text-[#665A4E] flex items-center justify-between transition-colors opacity-85 cursor-not-allowed shadow-xs"
             >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                />
-              </svg>
-              <span>Continue with Google</span>
+              <div className="flex items-center gap-3">
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                  />
+                </svg>
+                <span>Continue with Google</span>
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-[#EFE6D7] text-[#8C7456] border border-[#DFCBB2]">
+                Coming Soon
+              </span>
             </button>
 
-            {/* Apple Button */}
+            {/* Apple Button - Coming Soon */}
             <button
               type="button"
-              onClick={() => handleSocialClick('Apple')}
-              className="w-full py-2.5 sm:py-3 px-4 rounded-2xl border border-[#DECDB3] bg-[#FCF8F2] hover:bg-[#F3ECE0] text-xs sm:text-[13px] font-semibold text-[#1C1612] flex items-center justify-center gap-3 transition-colors cursor-pointer shadow-sm hover:border-[#C4B296]"
+              disabled
+              aria-disabled="true"
+              title="Apple authentication will be enabled once backend OAuth endpoints are configured. Please use email and password."
+              className="w-full py-2.5 sm:py-3 px-4 rounded-2xl border border-[#DECDB3] bg-[#FCF8F2] text-xs sm:text-[13px] font-semibold text-[#665A4E] flex items-center justify-between transition-colors opacity-85 cursor-not-allowed shadow-xs"
             >
-              <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
-                <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.63-.76 1.05-1.83.93-2.9-.9.04-2 .6-2.65 1.36-.58.67-1.09 1.76-.95 2.81 1.01.08 2.04-.51 2.67-1.27z" />
-              </svg>
-              <span>Continue with Apple</span>
+              <div className="flex items-center gap-3">
+                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.63-.76 1.05-1.83.93-2.9-.9.04-2 .6-2.65 1.36-.58.67-1.09 1.76-.95 2.81 1.01.08 2.04-.51 2.67-1.27z" />
+                </svg>
+                <span>Continue with Apple</span>
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-[#EFE6D7] text-[#8C7456] border border-[#DFCBB2]">
+                Coming Soon
+              </span>
             </button>
 
             {/* Horizontal "or" Divider */}
@@ -427,123 +337,145 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
           </div>
         )}
 
-        {/* Social Provider Notice Banner */}
-        {socialNotice && (
-          <div className="mb-4 p-3 rounded-xl bg-amber-50/90 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2.5 animate-in fade-in">
-            <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <div className="flex-1 leading-snug">{socialNotice}</div>
-            <button
-              type="button"
-              onClick={() => setSocialNotice(null)}
-              className="text-amber-600 hover:text-amber-800 font-bold ml-1"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
-        {/* Server / Network Error Message Banner */}
+        {/* Server / Network Error Message Banner with Safe Demo Option */}
         {serverError && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5 animate-in fade-in">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-            <div className="flex-1 leading-snug">{serverError}</div>
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs animate-in fade-in space-y-2"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="flex-1 leading-snug">
+                <p className="font-semibold text-rose-900 mb-0.5">Authentication Notice</p>
+                <p>{serverError}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setServerError(null);
+                  setIsNetworkFailure(false);
+                }}
+                className="text-rose-500 hover:text-rose-700 font-bold ml-1 cursor-pointer"
+                aria-label="Dismiss error notice"
+              >
+                ×
+              </button>
+            </div>
+            {(isNetworkFailure ||
+              serverError.toLowerCase().includes('unreachable') ||
+              serverError.toLowerCase().includes('offline') ||
+              serverError.toLowerCase().includes('network')) && (
+              <div className="pt-2 border-t border-rose-200/80 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-rose-700">Explore studio in guest mode instead?</span>
+                <button
+                  type="button"
+                  onClick={handleEnterGuestDemo}
+                  className="px-3 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-900 text-[11px] font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
+                >
+                  Explore Web Studio →
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Honest Forgot Password Status Panel (no invented backend endpoint) */}
+        {mode === 'forgot' ? (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-[#F0E6D5] border border-[#DFCBB2] text-[#544A40] text-xs flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-[#A67C1E] shrink-0 mt-0.5" />
+              <div className="space-y-1.5 leading-relaxed">
+                <p className="font-semibold text-[#1C1612]">
+                  Password recovery is not yet configured
+                </p>
+                <p>
+                  Self-service password reset is unavailable until email reset delivery endpoints are added on the backend server. Please sign in with your registered email and password, or explore in Guest Demo Mode.
+                </p>
+              </div>
+            </div>
+
             <button
               type="button"
-              onClick={() => setServerError(null)}
-              className="text-rose-500 hover:text-rose-700 font-bold ml-1"
+              onClick={() => switchMode('signin')}
+              className="w-full py-3 rounded-2xl bg-[#121214] hover:bg-black text-white text-xs sm:text-sm font-bold tracking-wide transition-all shadow-md cursor-pointer"
             >
-              ×
+              Back to Sign In
             </button>
           </div>
-        )}
+        ) : (
+          /* Main Authentication Form */
+          <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
+            {/* Sign Up: Full Name Field */}
+            {mode === 'signup' && (
+              <div>
+                <label
+                  htmlFor="auth-name"
+                  className="block text-[11px] font-semibold text-[#544A40] mb-1 text-left"
+                >
+                  Full Name
+                </label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (fieldErrors.name) validate();
+                  }}
+                  onBlur={() => handleBlur('name')}
+                  placeholder="e.g. Eleanor Vance"
+                  disabled={isLoading}
+                  className={`w-full px-3.5 py-2.5 rounded-xl bg-[#FCF8F2] border text-xs sm:text-[13px] text-[#1C1612] placeholder:text-[#9E9284] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A67C1E] transition-all ${
+                    touched.name && fieldErrors.name
+                      ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-200'
+                      : 'border-[#DECDB3] focus:border-[#1C1612] focus:ring-1 focus:ring-[#1C1612]'
+                  }`}
+                />
+                {touched.name && fieldErrors.name && (
+                  <p className="text-[11px] text-rose-600 mt-1 text-left font-medium">
+                    {fieldErrors.name}
+                  </p>
+                )}
+              </div>
+            )}
 
-        {/* Informative Notice for Forgot Password */}
-        {mode === 'forgot' && !serverError && (
-          <div className="mb-4 p-3 rounded-xl bg-[#F0E6D5] border border-[#DFCBB2] text-[#544A40] text-xs flex items-start gap-2.5">
-            <Info className="w-4 h-4 text-[#A67C1E] shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong>Pending Backend Integration:</strong> Password reset requests will connect to <code>POST /api/v1/auth/forgot-password</code> once email and SMS dispatch services are configured.
-            </p>
-          </div>
-        )}
-
-        {forgotNotice && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs leading-snug">
-            {forgotNotice}
-          </div>
-        )}
-
-        {/* Main Authentication Form */}
-        <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
-          {/* Sign Up: Full Name Field */}
-          {mode === 'signup' && (
+            {/* Email Address Field (email-only aligned with backend validator) */}
             <div>
               <label
-                htmlFor="auth-name"
+                htmlFor="auth-email"
                 className="block text-[11px] font-semibold text-[#544A40] mb-1 text-left"
               >
-                Full Name
+                Email Address
               </label>
               <input
-                id="auth-name"
-                type="text"
-                value={name}
+                id="auth-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={email}
                 onChange={(e) => {
-                  setName(e.target.value);
-                  if (fieldErrors.name) validate();
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) validate();
                 }}
-                onBlur={() => handleBlur('name')}
-                placeholder="e.g. Eleanor Vance"
+                onBlur={() => handleBlur('email')}
+                placeholder="you@example.com"
                 disabled={isLoading}
-                className={`w-full px-3.5 py-2.5 rounded-xl bg-[#FCF8F2] border text-xs sm:text-[13px] text-[#1C1612] placeholder:text-[#9E9284] outline-none transition-all ${
-                  touched.name && fieldErrors.name
+                className={`w-full px-3.5 py-2.5 rounded-xl bg-[#FCF8F2] border text-xs sm:text-[13px] text-[#1C1612] placeholder:text-[#9E9284] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A67C1E] transition-all ${
+                  touched.email && fieldErrors.email
                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-200'
                     : 'border-[#DECDB3] focus:border-[#1C1612] focus:ring-1 focus:ring-[#1C1612]'
                 }`}
               />
-              {touched.name && fieldErrors.name && (
+              {touched.email && fieldErrors.email && (
                 <p className="text-[11px] text-rose-600 mt-1 text-left font-medium">
-                  {fieldErrors.name}
+                  {fieldErrors.email}
                 </p>
               )}
             </div>
-          )}
 
-          {/* Email or Phone Field */}
-          <div>
-            <label
-              htmlFor="auth-identifier"
-              className="block text-[11px] font-semibold text-[#544A40] mb-1 text-left"
-            >
-              Email or Phone
-            </label>
-            <input
-              id="auth-identifier"
-              type="text"
-              autoComplete="username"
-              value={identifier}
-              onChange={(e) => {
-                setIdentifier(e.target.value);
-                if (fieldErrors.identifier) validate();
-              }}
-              onBlur={() => handleBlur('identifier')}
-              placeholder="you@example.com"
-              disabled={isLoading}
-              className={`w-full px-3.5 py-2.5 rounded-xl bg-[#FCF8F2] border text-xs sm:text-[13px] text-[#1C1612] placeholder:text-[#9E9284] outline-none transition-all ${
-                touched.identifier && fieldErrors.identifier
-                  ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-200'
-                  : 'border-[#DECDB3] focus:border-[#1C1612] focus:ring-1 focus:ring-[#1C1612]'
-              }`}
-            />
-            {touched.identifier && fieldErrors.identifier && (
-              <p className="text-[11px] text-rose-600 mt-1 text-left font-medium">
-                {fieldErrors.identifier}
-              </p>
-            )}
-          </div>
-
-          {/* Password Field (only for Sign In / Sign Up) */}
-          {mode !== 'forgot' && (
+            {/* Password Field */}
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label
@@ -556,8 +488,7 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setMode('forgot');
-                      resetForm();
+                      switchMode('forgot');
                     }}
                     className="text-[11px] text-[#6B5E51] hover:text-[#1C1612] transition-colors cursor-pointer"
                   >
@@ -579,7 +510,7 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
                   onBlur={() => handleBlur('password')}
                   placeholder="••••••••"
                   disabled={isLoading}
-                  className={`w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#FCF8F2] border text-xs sm:text-[13px] text-[#1C1612] placeholder:text-[#9E9284] outline-none transition-all tracking-normal ${
+                  className={`w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#FCF8F2] border text-xs sm:text-[13px] text-[#1C1612] placeholder:text-[#9E9284] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A67C1E] transition-all tracking-normal ${
                     touched.password && fieldErrors.password
                       ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-200'
                       : 'border-[#DECDB3] focus:border-[#1C1612] focus:ring-1 focus:ring-[#1C1612]'
@@ -605,45 +536,40 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
                 </p>
               )}
             </div>
-          )}
 
-          {/* Submit CTA Button */}
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-3 rounded-2xl bg-[#121214] hover:bg-black text-white text-xs sm:text-sm font-bold tracking-wide transition-all shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
-            >
-              {isLoading ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
+            {/* Submit CTA Button */}
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3 rounded-2xl bg-[#121214] hover:bg-black text-white text-xs sm:text-sm font-bold tracking-wide transition-all shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+              >
+                {isLoading ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>
+                      {mode === 'signin' ? 'Signing In...' : 'Creating Account...'}
+                    </span>
+                  </>
+                ) : (
                   <span>
-                    {mode === 'signin' && 'Signing In...'}
-                    {mode === 'signup' && 'Creating Account...'}
-                    {mode === 'forgot' && 'Submitting...'}
+                    {mode === 'signin' ? 'Sign In' : 'Create Account'}
                   </span>
-                </>
-              ) : (
-                <span>
-                  {mode === 'signin' && 'Sign In'}
-                  {mode === 'signup' && 'Create Account'}
-                  {mode === 'forgot' && 'Submit Request'}
-                </span>
-              )}
-            </button>
-          </div>
-        </form>
+                )}
+              </button>
+            </div>
+          </form>
+        )}
 
-        {/* Bottom Mode Switcher */}
-        <div className="text-center mt-5 pt-3 border-t border-[#E8DEC8]/60 text-xs text-[#6B5E51]">
+        {/* Bottom Mode Switcher & Explicit Guest Entry */}
+        <div className="text-center mt-5 pt-3 border-t border-[#E8DEC8]/60 text-xs text-[#6B5E51] space-y-2">
           {mode === 'signin' && (
             <p>
               Don't have an account?{' '}
               <button
                 type="button"
                 onClick={() => {
-                  setMode('signup');
-                  resetForm();
+                  switchMode('signup');
                 }}
                 className="font-bold text-[#1C1612] hover:text-[#A67C1E] underline cursor-pointer ml-1"
               >
@@ -658,8 +584,7 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setMode('signin');
-                  resetForm();
+                  switchMode('signin');
                 }}
                 className="font-bold text-[#1C1612] hover:text-[#A67C1E] underline cursor-pointer ml-1"
               >
@@ -674,8 +599,7 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setMode('signin');
-                  resetForm();
+                  switchMode('signin');
                 }}
                 className="font-bold text-[#1C1612] hover:text-[#A67C1E] underline cursor-pointer ml-1"
               >
@@ -683,6 +607,17 @@ const AuthModalDialog: React.FC<Omit<AuthModalProps, 'isOpen'>> = ({
               </button>
             </p>
           )}
+
+          <p className="text-[11px] text-[#84796C]">
+            Want to preview first?{' '}
+            <button
+              type="button"
+              onClick={handleEnterGuestDemo}
+              className="font-semibold text-[#544A40] hover:text-[#1C1612] underline cursor-pointer"
+            >
+              Explore Web Studio as Guest →
+            </button>
+          </p>
         </div>
       </div>
     </div>
@@ -694,6 +629,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialMode = 'signin',
   onClose,
   onSuccess,
+  onSwitchToOnboarding,
+  onModeChange,
+  onExploreDemo,
 }) => {
   if (!isOpen) return null;
 
@@ -702,6 +640,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       initialMode={initialMode}
       onClose={onClose}
       onSuccess={onSuccess}
+      onSwitchToOnboarding={onSwitchToOnboarding}
+      onModeChange={onModeChange}
+      onExploreDemo={onExploreDemo}
     />
   );
 };

@@ -1,0 +1,1155 @@
+{
+  "info": {
+    "_postman_id": "ai-fashion-companion-api-collection",
+    "name": "AI Fashion Companion API (AI-FASHION-OTD)",
+    "description": "Comprehensive Postman Collection covering all endpoints in the AI Fashion Companion backend including Auth, Profile, Wardrobe, GridFS Images, Garment Recognition, Outfits, AI Stylist, Avatar, Preferences, Groups, Shopping, Social, Trends, Venues, Vibes, Virtual Try-On, Wardrobe Intelligence, and Weather.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00. Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Checks the operational status of the Express server."
+          },
+          "response": [
+            {
+              "name": "Server Healthy",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"AI Fashion Companion API is running.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01. Authentication",
+      "item": [
+        {
+          "name": "Register User",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sarah Jenkins\",\n  \"email\": \"sarah.jenkins@example.com\",\n  \"password\": \"SecurePass123!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            },
+            "description": "Registers a new user account with Argon2id password hashing."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"User registered successfully.\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"6731234567890abcdef12345\",\n      \"name\": \"Sarah Jenkins\",\n      \"email\": \"sarah.jenkins@example.com\",\n      \"role\": \"user\"\n    },\n    \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n    \"refreshToken\": \"b8a7f9c2d1e0...\"\n  }\n}"
+            },
+            {
+              "name": "409 Duplicate Email",
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": false,\n  \"message\": \"An account with this email address already exists.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Login User",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sarah.jenkins@example.com\",\n  \"password\": \"SecurePass123!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Authenticates a user and returns a fresh JWT access token and rotated refresh token."
+          },
+          "response": [
+            {
+              "name": "200 Success",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Login successful.\",\n  \"data\": {\n    \"user\": {\n      \"id\": \"6731234567890abcdef12345\",\n      \"name\": \"Sarah Jenkins\",\n      \"email\": \"sarah.jenkins@example.com\",\n      \"role\": \"user\"\n    },\n    \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n    \"refreshToken\": \"b8a7f9c2d1e0...\"\n  }\n}"
+            },
+            {
+              "name": "401 Invalid Credentials",
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": false,\n  \"message\": \"Invalid email or password.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Refresh Access Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/refresh",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "refresh"]
+            },
+            "description": "Performs refresh-token rotation: verifies the token hash in MongoDB, revokes the old token, and issues a new token pair."
+          },
+          "response": [
+            {
+              "name": "200 Refreshed",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Tokens refreshed successfully.\",\n  \"data\": {\n    \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n    \"refreshToken\": \"c9b8e1f0a2d3...\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Current Authenticated User (Me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            },
+            "description": "Retrieves the currently authenticated user's profile and session data."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": \"6731234567890abcdef12345\",\n    \"name\": \"Sarah Jenkins\",\n    \"email\": \"sarah.jenkins@example.com\",\n    \"role\": \"user\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "logout"]
+            },
+            "description": "Revokes the active refresh token session in MongoDB."
+          },
+          "response": [
+            {
+              "name": "200 Success",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Logged out successfully.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Profile",
+      "item": [
+        {
+          "name": "Get User Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profile"]
+            },
+            "description": "Returns the authenticated user's fashion profile, styles, measurements, and preferences."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"userId\": \"6731234567890abcdef12345\",\n    \"displayName\": \"Sarah J\",\n    \"bio\": \"Minimalist enthusiast\",\n    \"preferredStyles\": [\"minimalist\", \"casual\"],\n    \"preferredColors\": [\"navy\", \"white\", \"black\"],\n    \"preferredSeasons\": [\"spring\", \"summer\"],\n    \"isPublic\": true\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update User Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Sarah Jenkins Fashion\",\n  \"bio\": \"Lover of neutral palettes and timeless tailoring\",\n  \"preferredStyles\": [\"smart-casual\", \"minimalist\"],\n  \"preferredColors\": [\"navy\", \"beige\", \"olive\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profile"]
+            },
+            "description": "Updates profile attributes."
+          },
+          "response": [
+            {
+              "name": "200 Success",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Profile updated successfully.\",\n  \"data\": {\n    \"displayName\": \"Sarah Jenkins Fashion\",\n    \"bio\": \"Lover of neutral palettes and timeless tailoring\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Wardrobe",
+      "item": [
+        {
+          "name": "Create Wardrobe Item",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Classic Oxford Cotton Shirt\",\n  \"category\": \"tops\",\n  \"color\": \"white\",\n  \"secondaryColor\": \"blue\",\n  \"style\": \"smart-casual\",\n  \"season\": [\"spring\", \"summer\", \"autumn\"],\n  \"material\": \"cotton\",\n  \"pattern\": \"solid\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe"]
+            },
+            "description": "Creates a new clothing item in the user's digital wardrobe."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Wardrobe item created successfully.\",\n  \"data\": {\n    \"id\": \"6731234567890abcdef54321\",\n    \"userId\": \"6731234567890abcdef12345\",\n    \"name\": \"Classic Oxford Cotton Shirt\",\n    \"category\": \"tops\",\n    \"color\": \"white\",\n    \"style\": \"smart-casual\",\n    \"season\": [\"spring\", \"summer\", \"autumn\"],\n    \"createdAt\": \"2026-11-10T10:00:00.000Z\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List Wardrobe Items (Filtered & Paginated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe?category=tops&style=smart-casual&page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe"],
+              "query": [
+                { "key": "category", "value": "tops" },
+                { "key": "style", "value": "smart-casual" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Lists the authenticated user's wardrobe with optional category, color, season, and style filters."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": \"6731234567890abcdef54321\",\n      \"name\": \"Classic Oxford Cotton Shirt\",\n      \"category\": \"tops\",\n      \"color\": \"white\"\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 20,\n    \"total\": 1,\n    \"totalPages\": 1\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Wardrobe Item by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe/{{wardrobeItemId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe", "{{wardrobeItemId}}"]
+            },
+            "description": "Fetches a single wardrobe item by ID, validating ownership."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": \"6731234567890abcdef54321\",\n    \"name\": \"Classic Oxford Cotton Shirt\",\n    \"category\": \"tops\",\n    \"color\": \"white\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Wardrobe Item",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isFavorite\": true,\n  \"style\": \"formal\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe/{{wardrobeItemId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe", "{{wardrobeItemId}}"]
+            },
+            "description": "Updates wardrobe item attributes."
+          },
+          "response": [
+            {
+              "name": "200 Updated",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Wardrobe item updated successfully.\",\n  \"data\": {\n    \"id\": \"6731234567890abcdef54321\",\n    \"isFavorite\": true,\n    \"style\": \"formal\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete Wardrobe Item",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe/{{wardrobeItemId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe", "{{wardrobeItemId}}"]
+            },
+            "description": "Deletes a wardrobe item and any associated GridFS photo."
+          },
+          "response": [
+            {
+              "name": "200 Deleted",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Wardrobe item deleted successfully.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. Wardrobe Images & AI Garment Recognition",
+      "item": [
+        {
+          "name": "Upload Garment Image (GridFS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "description": "Garment image (JPEG, PNG, WebP, max 5MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe/{{wardrobeItemId}}/image",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe", "{{wardrobeItemId}}", "image"]
+            },
+            "description": "Uploads and attaches an image to a wardrobe item using MongoDB GridFS."
+          },
+          "response": [
+            {
+              "name": "200 Uploaded",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Wardrobe image uploaded successfully.\",\n  \"data\": {\n    \"itemId\": \"6731234567890abcdef54321\",\n    \"image\": {\n      \"fileId\": \"6731234567890abcdef99999\",\n      \"filename\": \"shirt.jpg\",\n      \"contentType\": \"image/jpeg\",\n      \"size\": 1048576\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Wardrobe Image Stream (GridFS)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe/images/:fileId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe", "images", ":fileId"],
+              "variable": [
+                { "key": "fileId", "value": "6731234567890abcdef99999" }
+              ]
+            },
+            "description": "Streams binary image chunks directly from MongoDB GridFS with appropriate Content-Type."
+          },
+          "response": [
+            {
+              "name": "200 Image Binary",
+              "status": "OK",
+              "code": 200,
+              "body": "<Binary JPEG Image Stream>"
+            }
+          ]
+        },
+        {
+          "name": "Recognize Garment via AI (FastAPI Integration)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"imageUrl\": \"https://example.com/sample-clothing/blue-shirt.jpg\",\n  \"minimumConfidence\": 0.65\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe/recognize",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe", "recognize"]
+            },
+            "description": "Invokes the FastAPI garment classifier model (or Base64 / multipart upload), predicts category, colors, materials, and confidence scores."
+          },
+          "response": [
+            {
+              "name": "200 Recognized",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Garment recognized successfully.\",\n  \"data\": {\n    \"predictions\": [\n      {\n        \"category\": \"shirt\",\n        \"color\": \"blue\",\n        \"secondaryColor\": \"white\",\n        \"material\": \"cotton\",\n        \"pattern\": \"solid\",\n        \"style\": [\"casual\", \"smart-casual\"],\n        \"season\": [\"spring\", \"summer\"],\n        \"occasions\": [\"daily\", \"work\"],\n        \"confidence\": 0.94\n      }\n    ],\n    \"modelVersion\": \"fashionclip-classifier-v1\",\n    \"requestId\": \"req-99881\",\n    \"requiresUserConfirmation\": true\n  }\n}"
+            },
+            {
+              "name": "503 AI Service Unavailable",
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": false,\n  \"message\": \"AI_SERVICE_URL is not configured.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete Garment Image",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe/{{wardrobeItemId}}/image",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe", "{{wardrobeItemId}}", "image"]
+            },
+            "description": "Deletes the attached image from GridFS and clears imageFileId on the item."
+          },
+          "response": [
+            {
+              "name": "200 Success",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Wardrobe image deleted successfully.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Outfits",
+      "item": [
+        {
+          "name": "Create Outfit",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Smart Friday Look\",\n  \"clothingItemIds\": [\"{{wardrobeItemId}}\"],\n  \"occasion\": \"casual\",\n  \"style\": \"smart-casual\",\n  \"season\": \"autumn\",\n  \"description\": \"Chic combination for work or dinner\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/outfits",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "outfits"]
+            },
+            "description": "Creates a saved outfit ensuring all items exist and belong to the user."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Outfit created successfully.\",\n  \"data\": {\n    \"_id\": \"6731234567890abcdef77777\",\n    \"name\": \"Smart Friday Look\",\n    \"clothingItemIds\": [\"6731234567890abcdef54321\"],\n    \"occasion\": \"casual\",\n    \"style\": \"smart-casual\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get User Outfits",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/outfits?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "outfits"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            },
+            "description": "Lists the authenticated user's outfits."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"_id\": \"6731234567890abcdef77777\",\n      \"name\": \"Smart Friday Look\"\n    }\n  ],\n  \"pagination\": { \"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1 }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Outfit by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/outfits/{{outfitId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "outfits", "{{outfitId}}"]
+            },
+            "description": "Retrieves one outfit by ID."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": { \"_id\": \"6731234567890abcdef77777\", \"name\": \"Smart Friday Look\" }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Log Outfit Worn (History)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outfitId\": \"{{outfitId}}\",\n  \"occasion\": \"casual\",\n  \"notes\": \"Wore to dinner, very comfortable\",\n  \"feedback\": \"great\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/outfits/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "outfits", "history"]
+            },
+            "description": "Logs when an outfit was worn."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Outfit wear logged successfully.\",\n  \"data\": {\n    \"outfitId\": \"6731234567890abcdef77777\",\n    \"wornAt\": \"2026-11-10T11:00:00.000Z\",\n    \"feedback\": \"great\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Generate Outfits (AI Heuristic Pipeline)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"occasion\": \"casual\",\n  \"style\": \"smart-casual\",\n  \"includeWeather\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/outfits/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "outfits", "generate"]
+            },
+            "description": "Generates outfit recommendations using wardrobe intelligence and weather heuristics."
+          },
+          "response": [
+            {
+              "name": "200 Generated",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Outfits generated successfully.\",\n  \"data\": {\n    \"outfits\": [\n      {\n        \"name\": \"Smart casual casual look\",\n        \"wardrobeItemIds\": [\"6731234567890abcdef54321\"],\n        \"score\": 0.9\n      }\n    ]\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06. Events",
+      "item": [
+        {
+          "name": "Create Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Annual Fashion Gala\",\n  \"eventType\": \"party\",\n  \"date\": \"2026-12-20T19:00:00.000Z\",\n  \"location\": \"Grand Ballroom\",\n  \"dressCode\": \"formal\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events"]
+            },
+            "description": "Creates a personal calendar event to plan outfits for."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Event created successfully.\",\n  \"data\": {\n    \"_id\": \"6731234567890abcdef33333\",\n    \"title\": \"Annual Fashion Gala\",\n    \"dressCode\": \"formal\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List User Events",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "events"]
+            },
+            "description": "Lists personal calendar events."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": { \"events\": [ { \"title\": \"Annual Fashion Gala\" } ] }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07. AI Stylist & Chat",
+      "item": [
+        {
+          "name": "Send AI Chat Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": \"{{conversationId}}\",\n  \"content\": \"What shoes should I wear with navy chinos and a white oxford shirt?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/chat",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "chat"]
+            },
+            "description": "Sends a message to the AI stylist. Automatically extracts style preferences into memory and returns conversational guidance."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"conversationId\": \"6731234567890abcdef88888\",\n    \"message\": {\n      \"role\": \"assistant\",\n      \"content\": \"For navy chinos and a crisp white oxford, brown leather loafers or minimalist clean white sneakers create a timeless, elevated look.\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Run Stylist Advice Pipeline",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"occasion\": \"casual\",\n  \"city\": \"London\",\n  \"preferredStyle\": \"minimalist\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/pipeline",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "pipeline"]
+            },
+            "description": "Executes the comprehensive pipeline aggregating weather, wardrobe analytics, and aesthetic preferences."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"advice\": \"Layering is recommended based on the current weather.\",\n    \"weather\": { \"temperatureCelsius\": 14, \"condition\": \"cloudy\" }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08. Avatar",
+      "item": [
+        {
+          "name": "Get Avatar",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/avatar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "avatar"]
+            },
+            "description": "Returns the authenticated user's physical avatar metadata."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"skinTone\": \"medium\",\n    \"bodyShape\": \"athletic\",\n    \"heightCm\": 175,\n    \"weightKg\": 70\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create or Update Avatar",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skinTone\": \"olive\",\n  \"bodyShape\": \"hourglass\",\n  \"heightCm\": 168,\n  \"weightKg\": 60\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/avatar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "avatar"]
+            },
+            "description": "Upserts user avatar dimensions and body shape."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Avatar updated successfully.\",\n  \"data\": { \"skinTone\": \"olive\", \"bodyShape\": \"hourglass\" }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09. Preferences",
+      "item": [
+        {
+          "name": "Get Preferences",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/preferences",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "preferences"]
+            },
+            "description": "Fetches or initializes user style preferences."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"preferredStyles\": [\"casual\"],\n    \"recommendationSettings\": { \"useWeather\": true }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Preferences",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preferredStyles\": [\"streetwear\", \"minimalist\"],\n  \"recommendationSettings\": {\n    \"useWeather\": true,\n    \"considerOccasion\": true\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/preferences",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "preferences"]
+            },
+            "description": "Updates style and algorithmic recommendation settings."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Preferences updated successfully.\",\n  \"data\": { \"preferredStyles\": [\"streetwear\", \"minimalist\"] }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Wardrobe Intelligence",
+      "item": [
+        {
+          "name": "Get Closet Analytics",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe-intelligence/analytics",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe-intelligence", "analytics"]
+            },
+            "description": "Calculates breakdown of garments across categories, colors, seasons, and neglected pieces."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"totalItems\": 12,\n    \"categories\": { \"tops\": 6, \"bottoms\": 4, \"shoes\": 2 },\n    \"neglectedItemsCount\": 3\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Analyze & Identify Wardrobe Gaps",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wardrobe-intelligence/gaps/analyze",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "wardrobe-intelligence", "gaps", "analyze"]
+            },
+            "description": "Analyzes missing foundational essentials and returns prioritized gaps."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"category\": \"shoes\",\n      \"title\": \"Missing Footwear\",\n      \"priority\": \"high\",\n      \"suggestedColors\": [\"white\", \"black\", \"brown\"]\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "11. Weather",
+      "item": [
+        {
+          "name": "Get Weather & Clothing Advice by City",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/weather?city=London",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "weather"],
+              "query": [
+                { "key": "city", "value": "London" }
+              ]
+            },
+            "description": "Fetches current temperature and generates layering tips, recommended materials, and precipitation advisories."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"city\": \"London\",\n    \"temperatureCelsius\": 12,\n    \"condition\": \"cloudy\",\n    \"clothingAdvice\": {\n      \"layering\": \"Moderate layering: shirt + sweater or light jacket\",\n      \"recommendedCategories\": [\"outerwear\", \"tops\", \"bottoms\", \"shoes\"],\n      \"recommendedMaterials\": [\"cotton\", \"denim\", \"knitwear\"]\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "12. Social & Groups",
+      "item": [
+        {
+          "name": "Share Outfit to Community Feed",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outfitId\": \"{{outfitId}}\",\n  \"title\": \"Autumn in the City\",\n  \"visibility\": \"public\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/social/share",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "social", "share"]
+            },
+            "description": "Publishes an outfit to the community social feed."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Outfit shared successfully.\",\n  \"data\": { \"_id\": \"6731234567890abcdef44444\", \"title\": \"Autumn in the City\" }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Social Feed",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/social/feed?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "social", "feed"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Fetches paginated social posts with like and comment counts."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"feed\": [ { \"title\": \"Autumn in the City\", \"likeCount\": 5 } ],\n    \"pagination\": { \"page\": 1, \"limit\": 20, \"total\": 1, \"totalPages\": 1 }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "13. Shopping, Trends, Venues, Vibes, Try-On",
+      "item": [
+        {
+          "name": "Generate Shopping List from Gaps",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/shopping/generate-from-gaps",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "shopping", "generate-from-gaps"]
+            },
+            "description": "Transforms detected closet gaps into actionable shopping recommendations."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"message\": \"Shopping recommendations generated.\",\n  \"data\": [\n    {\n      \"productName\": \"Essential neutral sneakers\",\n      \"category\": \"shoes\",\n      \"status\": \"suggested\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Fashion Trends",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/trends",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "trends"]
+            },
+            "description": "Lists current trending aesthetics, color palettes, and popular styles."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"trends\": [ { \"name\": \"Quiet Luxury\", \"popularityScore\": 92 } ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Preset Vibes",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/vibes/presets",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "vibes", "presets"]
+            },
+            "description": "Lists curated aesthetic vibes (Old Money, Streetwear, Minimalist, Power Dressing, Athleisure)."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    { \"name\": \"Old Money Elegance\", \"mood\": \"elegant\" },\n    { \"name\": \"Urban Streetwear\", \"mood\": \"streetwear\" }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create Virtual Try-On Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wardrobeItemIds\": [\"{{wardrobeItemId}}\"],\n  \"tryOnType\": \"full_outfit\",\n  \"userImageUrl\": \"https://example.com/user.jpg\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/virtual-try-on",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "virtual-try-on"]
+            },
+            "description": "Initiates a virtual try-on session. Validates garment ownership and coordinates with external try-on AI services."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"status\": \"processing\",\n    \"tryOnType\": \"full_outfit\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+

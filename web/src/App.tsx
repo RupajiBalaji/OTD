@@ -1,7 +1,23 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import {
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+  useLocation,
+  Outlet,
+  type Location,
+} from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
+import { AuthProvider } from './context/AuthContext';
 import { ClosetProvider } from './context/ClosetContext';
-import { ToastProvider } from './components/ui/Toast';
+import { useAuth } from './hooks/useAuth';
+import { getWorkspaceScopeId, resolveWorkspaceScope } from './utils/authStorage';
+import { StudioRouteGuard } from './components/auth/StudioRouteGuard';
+import {
+  GuestRegistrationPromptModal,
+  type GuestRestrictedAction,
+} from './components/auth/GuestRegistrationPromptModal';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { InteractiveStylist } from './components/InteractiveStylist';
@@ -11,69 +27,198 @@ import { GapIntelligence } from './components/GapIntelligence';
 import { Lookbook } from './components/Lookbook';
 import { AppDownload } from './components/AppDownload';
 import { Footer } from './components/Footer';
-import { ApkModal } from './components/ApkModal';
-import { UserProfileModal } from './components/UserProfileModal';
-import { AddPieceModal } from './components/AddPieceModal';
-import { OnboardingModal } from './components/OnboardingModal';
-import { AuthModal } from './components/AuthModal';
-import { QualityGateShowcase } from './components/character/QualityGateShowcase';
+import type { StudioTab } from './components/AppStudio';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { NotFoundView } from './components/NotFoundView';
 
 const AppStudio = lazy(() =>
-  import('./components/AppStudio').then((m) => ({ default: m.AppStudio }))
+  import('./components/AppStudio').then((module) => ({ default: module.AppStudio }))
+);
+const ApkModal = lazy(() =>
+  import('./components/ApkModal').then((module) => ({ default: module.ApkModal }))
+);
+const UserProfileModal = lazy(() =>
+  import('./components/UserProfileModal').then((module) => ({ default: module.UserProfileModal }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((module) => ({ default: module.OnboardingModal }))
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((module) => ({ default: module.AuthModal }))
+);
+const LegalModal = lazy(() =>
+  import('./components/ui/LegalModal').then((module) => ({ default: module.LegalModal }))
 );
 
+function StudioSuspenseFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-body)] flex items-center justify-center p-6"
+    >
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div className="w-9 h-9 rounded-full border-2 border-[var(--border-gold)] border-t-[var(--gold-primary)] animate-spin" />
+        <p className="font-playfair text-base font-bold text-[var(--text-heading)]">
+          Entering Atelier Studio
+        </p>
+        <p className="text-xs text-[var(--text-muted)]">
+          Preparing your workspace...
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ModalSuspenseFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs"
+    >
+      <div className="w-9 h-9 rounded-full border-2 border-[var(--border-gold)] border-t-[var(--gold-primary)] animate-spin" />
+    </div>
+  );
+}
+
+function StudioLayout() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Derive active Studio tab from current route path
+  const isUploadRoute = location.pathname === '/closet/add';
+  const path = location.pathname.replace(/^\//, '');
+  const validStudioTabs: StudioTab[] = [
+    'home',
+    'closet',
+    'stylist',
+    'saved',
+    'shopping',
+    'destinations',
+    'calendar',
+    'ideas',
+    'tryon',
+  ];
+  const activeTab: StudioTab =
+    isUploadRoute || path === 'closet'
+      ? 'closet'
+      : (validStudioTabs.includes(path as StudioTab) ? (path as StudioTab) : 'home');
+
+  const handleTabChange = (tab: StudioTab) => {
+    if (tab === 'closet') {
+      navigate('/closet');
+    } else {
+      navigate(`/${tab}`);
+    }
+  };
+
+  return (
+    <>
+      <Suspense fallback={<StudioSuspenseFallback />}>
+        <AppStudio
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          isUploadRoute={isUploadRoute}
+          onNavigateToUpload={() => navigate('/closet/add')}
+          onBackFromUpload={() => navigate('/closet')}
+          onOpenAddPiece={() => navigate('/closet/add')}
+          onOpenProfile={() => navigate('/profile', { state: { backgroundLocation: location } })}
+          onOpenAuth={() =>
+            navigate('/login', {
+              state: { backgroundLocation: location, redirectTo: location.pathname },
+            })
+          }
+          onBackToLanding={() => navigate('/')}
+        />
+      </Suspense>
+
+      <Outlet />
+    </>
+  );
+}
+
 function AppContent() {
-  const isQualityGate =
-    typeof window !== 'undefined' &&
-    (window.location.search.includes('quality-gate') || window.location.hash.includes('quality-gate'));
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { status, user, isAuthenticated, canAccessStudio } = useAuth();
+  const workspaceScopeId = getWorkspaceScopeId(resolveWorkspaceScope(status, user?.id));
 
-  if (isQualityGate) {
-    return <QualityGateShowcase />;
-  }
-
-  const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return !!localStorage.getItem('otd_access_token');
-  });
-  const [viewMode, setViewMode] = useState<'landing' | 'studio'>(() => {
-    return localStorage.getItem('otd_access_token') ? 'studio' : 'landing';
-  });
   const [isApkModalOpen, setIsApkModalOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [isAddPieceModalOpen, setIsAddPieceModalOpen] = useState(false);
-  const [isOnboardingModalOpen, setIsOnboardingModalOpen] = useState(false);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [legalModalType, setLegalModalType] = useState<'privacy' | 'terms' | null>(null);
+  const [guestPromptState, setGuestPromptState] = useState<{
+    action: GuestRestrictedAction;
+    redirectTo: string;
+    actionTitle?: string;
+  } | null>(null);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsInitialLoading(false);
-    }, 600);
-    return () => clearTimeout(timer);
-  }, []);
+  const requireAuthenticatedAction = (
+    action: GuestRestrictedAction,
+    redirectTo: string,
+    actionTitle?: string,
+  ): boolean => {
+    if (isAuthenticated) {
+      return true;
+    }
+    setGuestPromptState({ action, redirectTo, actionTitle });
+    return false;
+  };
 
-  useEffect(() => {
-    const handleAuthError = () => {
-      setIsAuthModalOpen(true);
-    };
-    const handleAuthChange = () => {
-      setIsAuthenticated(!!localStorage.getItem('otd_access_token'));
-    };
+  // Modal route identification
+  const isLogin = location.pathname === '/login';
+  const isRegister = location.pathname === '/register';
+  const isOnboarding = location.pathname === '/onboarding';
+  const isProfile = location.pathname === '/profile';
+  const isModalRoute = isLogin || isRegister || isOnboarding || isProfile;
 
-    window.addEventListener('otd_auth_error', handleAuthError);
-    window.addEventListener('otd_auth_change', handleAuthChange);
-    return () => {
-      window.removeEventListener('otd_auth_error', handleAuthError);
-      window.removeEventListener('otd_auth_change', handleAuthChange);
-    };
-  }, []);
+  // Background location calculation for modal routes:
+  // If state?.backgroundLocation exists, use it.
+  // Otherwise (direct URL entry, fresh tab, or refresh):
+  // - /profile defaults to /home
+  // - /login, /register, /onboarding default to /
+  const state = location.state as {
+    backgroundLocation?: Location;
+    redirectTo?: string;
+  } | null;
+  const rawRedirect = state?.redirectTo;
+  const safeRedirectTo =
+    rawRedirect &&
+    rawRedirect.startsWith('/') &&
+    rawRedirect !== '/login' &&
+    rawRedirect !== '/register'
+      ? rawRedirect
+      : '/home';
+  const bgPathname = state?.backgroundLocation?.pathname;
+  const sanitizedStateBg =
+    state?.backgroundLocation &&
+    bgPathname !== '/profile' &&
+    bgPathname !== '/login' &&
+    bgPathname !== '/register' &&
+    bgPathname !== '/onboarding'
+      ? state.backgroundLocation
+      : undefined;
+  const backgroundLocation =
+    sanitizedStateBg ||
+    (isModalRoute
+      ? ({
+          pathname: isProfile ? '/home' : '/',
+          search: '',
+          hash: '',
+          state: null,
+          key: 'modal-default-bg',
+        } as Location)
+      : undefined);
 
-  const handleLogout = () => {
-    localStorage.removeItem('otd_access_token');
-    localStorage.removeItem('otd_refresh_token');
-    localStorage.removeItem('otd_user');
-    setIsAuthenticated(false);
-    setViewMode('landing');
-    window.dispatchEvent(new Event('otd_auth_change'));
+  // Safe modal closing handler that respects browser history and direct navigation
+  const handleCloseModal = (defaultFallback: string = '/') => {
+    const hasInternalHistory =
+      Boolean(state?.backgroundLocation) && location.key !== 'default';
+
+    if (hasInternalHistory) {
+      navigate(-1);
+    } else {
+      navigate(defaultFallback, { replace: true });
+    }
   };
 
   const handleOpenDownload = () => {
@@ -91,90 +236,45 @@ function AppContent() {
     }
   };
 
-  if (isInitialLoading) {
-    return (
-      <div className="fixed inset-0 z-50 bg-[#F7EFE0] dark:bg-[#09090C] text-[#1C1612] dark:text-[#F7EFE0] flex flex-col items-center justify-center p-6 transition-colors duration-500 animate-in fade-in">
-        <div className="flex flex-col items-center space-y-4 text-center">
-          <div className="w-16 h-20 rounded-2xl bg-[#FAF5ED] p-2 border border-[#D5C29D] shadow-lg flex items-center justify-center animate-pulse">
-            <img src="/otd_logo.png" alt="OTD" className="w-full h-full object-contain" />
-          </div>
-          <div>
-            <span className="text-[11px] font-mono tracking-[0.25em] uppercase font-bold text-[#A67C1E] dark:text-[#F2D98D] block">
-              OUTFIT OF THE DAY
-            </span>
-            <h1 className="font-playfair text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-heading)] mt-1">
-              Your style. Every place.
-            </h1>
-          </div>
-          <div className="w-14 h-1 bg-[#D4AF37]/30 rounded-full overflow-hidden mt-2">
-            <div className="w-full h-full bg-[#D4AF37] animate-pulse rounded-full" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (viewMode === 'studio') {
-    return (
-      <Suspense
-        fallback={
-          <div className="fixed inset-0 z-50 bg-[#F7EFE0] dark:bg-[#09090C] text-[#1C1612] dark:text-[#F7EFE0] flex flex-col items-center justify-center p-6">
-            <div className="w-12 h-12 border-2 border-[var(--gold-primary)] border-t-transparent rounded-full animate-spin mb-4" />
-            <span className="text-xs font-mono uppercase tracking-[0.2em] text-[var(--gold-primary)]">
-              Entering Couture Studio...
-            </span>
-          </div>
-        }
-      >
-        <AppStudio
-          onOpenAddPiece={() => setIsAddPieceModalOpen(true)}
-          onOpenProfile={() => setIsProfileModalOpen(true)}
-          onBackToLanding={() => setViewMode('landing')}
-          onLogout={handleLogout}
-        />
-
-        {/* Global Modals in Studio */}
-        <UserProfileModal
-          isOpen={isProfileModalOpen}
-          onClose={() => setIsProfileModalOpen(false)}
-        />
-        <AddPieceModal
-          isOpen={isAddPieceModalOpen}
-          onClose={() => setIsAddPieceModalOpen(false)}
-        />
-        <AuthModal
-          isOpen={isAuthModalOpen}
-          onClose={() => setIsAuthModalOpen(false)}
-          onSuccess={() => {
-            setIsAuthenticated(true);
-            setViewMode('studio');
-          }}
-        />
-      </Suspense>
-    );
-  }
-
-  return (
+  const landingElement = (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-body)] flex flex-col selection:bg-[var(--gold-primary)]/30 selection:text-[var(--text-heading)] transition-colors duration-300">
+      {/* Skip to Main Content Link for Keyboard & Screen Reader Users */}
+      <a href="#main-content" className="sr-only skip-to-content">
+        Skip to main content
+      </a>
+
       {/* Navigation Header matching Screenshot 1 */}
       <Navbar
         onOpenDownload={handleOpenDownload}
         onExploreDemo={handleExploreDemo}
-        onOpenProfile={() => setIsProfileModalOpen(true)}
-        onOpenAddPiece={() => setIsAddPieceModalOpen(true)}
-        onOpenOnboarding={() => setIsOnboardingModalOpen(true)}
-        onOpenAuth={() => setIsAuthModalOpen(true)}
-        onLaunchStudio={() => setViewMode('studio')}
-        isAuthenticated={isAuthenticated}
-        onLogout={handleLogout}
+        onOpenProfile={() => {
+          if (!requireAuthenticatedAction('profile', '/profile')) return;
+          navigate('/profile', { state: { backgroundLocation: location } });
+        }}
+        onOpenAddPiece={() => {
+          if (!requireAuthenticatedAction('upload', '/closet/add')) return;
+          navigate('/closet/add');
+        }}
+        onOpenOnboarding={() =>
+          navigate('/onboarding', { state: { backgroundLocation: location } })
+        }
+        onOpenAuth={() =>
+          navigate('/login', { state: { backgroundLocation: location } })
+        }
+        onLaunchStudio={() => navigate('/home')}
       />
 
       {/* Main Content Area */}
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         {/* Hero Section matching Screenshot 1 + Context Engine matching Screenshot 2 */}
         <Hero
-          onOpenProfile={() => setIsProfileModalOpen(true)}
-          onOpenOnboarding={() => setIsOnboardingModalOpen(true)}
+          onOpenProfile={() => {
+            if (!requireAuthenticatedAction('profile', '/profile')) return;
+            navigate('/profile', { state: { backgroundLocation: location } });
+          }}
+          onOpenOnboarding={() =>
+            navigate('/onboarding', { state: { backgroundLocation: location } })
+          }
           onExploreDemo={handleExploreDemo}
         />
 
@@ -186,7 +286,10 @@ function AppContent() {
 
         {/* Smart Closet Digital Matrix (Screenshot 2: Screen 11) */}
         <WardrobeStudio
-          onOpenAddPiece={() => setIsAddPieceModalOpen(true)}
+          onOpenAddPiece={() => {
+            if (!requireAuthenticatedAction('upload', '/closet/add')) return;
+            navigate('/closet/add');
+          }}
         />
 
         {/* Closet Gap Intelligence Graph */}
@@ -200,57 +303,141 @@ function AppContent() {
       </main>
 
       {/* Luxury Footer */}
-      <Footer />
-
-      {/* Dedicated Authentication Modal (Matching Reference Screenshot) */}
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        onSuccess={() => {
-          setIsAuthenticated(true);
-          setViewMode('studio');
-        }}
+      <Footer
+        onPrivacyClick={() => setLegalModalType('privacy')}
+        onTermsClick={() => setLegalModalType('terms')}
       />
 
       {/* Direct APK Download Modal */}
-      <ApkModal
-        isOpen={isApkModalOpen}
-        onClose={handleCloseDownload}
-      />
-
-      {/* Complete 4-Step Onboarding Modal (Screenshots 3, 4, 5) */}
-      <OnboardingModal
-        isOpen={isOnboardingModalOpen}
-        onClose={() => setIsOnboardingModalOpen(false)}
-        onComplete={() => {
-          setViewMode('studio');
-        }}
-      />
-
-      {/* Quick User Profile & Style DNA Calibration Modal */}
-      <UserProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-      />
-
-      {/* Add Garment / Photo Upload & AI Scan Modal (Screenshot 2: Screen 12) */}
-      <AddPieceModal
-        isOpen={isAddPieceModalOpen}
-        onClose={() => setIsAddPieceModalOpen(false)}
-      />
+      {isApkModalOpen && (
+        <Suspense fallback={<ModalSuspenseFallback />}>
+          <ApkModal
+            isOpen={isApkModalOpen}
+            onClose={handleCloseDownload}
+          />
+        </Suspense>
+      )}
     </div>
+  );
+
+  if (isProfile && !canAccessStudio) {
+    return <StudioRouteGuard />;
+  }
+
+  return (
+    <>
+      <Routes location={backgroundLocation || location}>
+        <Route path="/" element={landingElement} />
+        <Route
+          element={
+            <StudioRouteGuard>
+              <StudioLayout />
+            </StudioRouteGuard>
+          }
+        >
+          <Route path="/home" element={null} />
+          <Route path="/closet" element={null} />
+          <Route path="/closet/add" element={null} />
+          <Route path="/stylist" element={null} />
+          <Route path="/saved" element={null} />
+          <Route path="/shopping" element={null} />
+          <Route path="/destinations" element={null} />
+          <Route path="/calendar" element={null} />
+          <Route path="/ideas" element={null} />
+          <Route path="/tryon" element={null} />
+        </Route>
+        <Route path="*" element={<NotFoundView />} />
+      </Routes>
+
+      {/* Route-driven Modals (mounted seamlessly over background screen) */}
+      {(isLogin || isRegister) &&
+        (isAuthenticated ? (
+          <Navigate to={safeRedirectTo} replace />
+        ) : (
+          <Suspense fallback={<ModalSuspenseFallback />}>
+            <AuthModal
+              isOpen={true}
+              initialMode={isRegister ? 'signup' : 'signin'}
+              onClose={() => handleCloseModal('/')}
+              onExploreDemo={() => navigate(safeRedirectTo, { replace: true })}
+              onSuccess={() => {
+                navigate(safeRedirectTo, { replace: true });
+              }}
+              onModeChange={(newMode) => {
+                if (newMode === 'signup' && isLogin) {
+                  navigate('/register', { replace: true, state: location.state });
+                } else if (newMode === 'signin' && isRegister) {
+                  navigate('/login', { replace: true, state: location.state });
+                }
+              }}
+            />
+          </Suspense>
+        ))}
+
+      {isOnboarding && (
+        <Suspense fallback={<ModalSuspenseFallback />}>
+          <OnboardingModal
+            key={`onboarding:${workspaceScopeId}`}
+            isOpen={true}
+            onClose={() => handleCloseModal('/')}
+            onComplete={(destination?: string) => {
+              navigate(destination === 'home' ? '/home' : '/closet', { replace: true });
+            }}
+          />
+        </Suspense>
+      )}
+
+      {isProfile && canAccessStudio && (
+        <Suspense fallback={<ModalSuspenseFallback />}>
+          <UserProfileModal
+            key={`profile:${workspaceScopeId}`}
+            isOpen={true}
+            onClose={() =>
+              handleCloseModal(
+                state?.backgroundLocation?.pathname &&
+                  state.backgroundLocation.pathname !== '/profile'
+                  ? state.backgroundLocation.pathname
+                  : '/home'
+              )
+            }
+          />
+        </Suspense>
+      )}
+
+      {/* Legal Information Modal */}
+      {legalModalType !== null && (
+        <Suspense fallback={<ModalSuspenseFallback />}>
+          <LegalModal
+            isOpen={true}
+            type={legalModalType}
+            onClose={() => setLegalModalType(null)}
+          />
+        </Suspense>
+      )}
+
+      {/* Registration Prompt Modal for Guest Personal-Data Actions */}
+      <GuestRegistrationPromptModal
+        isOpen={!isAuthenticated && guestPromptState !== null}
+        action={guestPromptState?.action || 'manage-closet'}
+        actionTitle={guestPromptState?.actionTitle}
+        redirectTo={guestPromptState?.redirectTo || '/closet'}
+        onClose={() => setGuestPromptState(null)}
+      />
+    </>
   );
 }
 
 export function App() {
   return (
-    <ThemeProvider>
-      <ToastProvider>
-        <ClosetProvider>
-          <AppContent />
-        </ClosetProvider>
-      </ToastProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <AuthProvider>
+          <ClosetProvider>
+            <AppContent />
+          </ClosetProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
 

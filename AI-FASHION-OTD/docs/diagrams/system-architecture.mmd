@@ -1,0 +1,4 @@
+flowchart LR
+    Client["Web / Mobile Client"] --> Express["Node.js + Express 5 API (:5000)"]
+    Express --> Mongo["MongoDB Atlas (32 Collections + GridFS)"]
+    Express --> FastAPI["FastAPI + FashionCLIP Service (:8000)"]

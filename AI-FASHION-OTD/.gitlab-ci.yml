@@ -1,0 +1,25 @@
+stages:
+  - verify
+  - test
+  - build
+
+typecheck:
+  stage: verify
+  image: node:22-alpine
+  script:
+    - npm ci
+    - npm run typecheck
+
+unit_and_integration_tests:
+  stage: test
+  image: node:22-alpine
+  script:
+    - npm ci
+    - npm test
+
+build:
+  stage: build
+  image: node:22-alpine
+  script:
+    - npm ci
+    - npm run build
